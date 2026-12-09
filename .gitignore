@@ -1,0 +1,4 @@
+node_modules/
+# Local Claude Code settings and skills; never committed.
+.claude/
+docs/superpowers/

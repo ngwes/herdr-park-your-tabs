@@ -1,0 +1,34 @@
+id = "herdr-park-your-tabs"
+name = "Herdr Park Your Tabs"
+version = "0.1.0"
+min_herdr_version = "0.9.5"
+description = "Park a tab: archive its layout and Copilot CLI sessions, close it, and restore it later with the sessions resumed"
+platforms = ["windows"]
+
+[[actions]]
+id = "archive-tab"
+title = "Archive tab"
+contexts = ["workspace"]
+command = ["node", "src/main.js", "archive-tab"]
+
+[[actions]]
+id = "restore"
+title = "Restore archive"
+contexts = ["workspace"]
+command = ["node", "src/main.js", "restore"]
+
+[[panes]]
+id = "archive-popup"
+title = "Archive tab"
+placement = "popup"
+width = "80%"
+height = "80%"
+command = ["node", "src/main.js", "archive-popup"]
+
+[[panes]]
+id = "restore-popup"
+title = "Restore archive"
+placement = "popup"
+width = "80%"
+height = "80%"
+command = ["node", "src/main.js", "restore-popup"]
