@@ -92,6 +92,24 @@ test('shell panes flag process loss in archive confirmation and respect cancella
   assert.equal(f.closed(), 0); assert.deepEqual(await f.store.list(), []);
 }));
 
+test('a shell pane as Herdr reports it, without an agent field, is archived as a shell', () => fixture(async f => {
+  delete f.pane.agent; delete f.pane.agent_session;
+  const result = await archive(f.options);
+  assert.equal(f.closed(), 1);
+  const record = await f.store.read(result.id);
+  assert.equal(record.panes[0].agent, null);
+  assert.equal(record.panes[0].session_id, null);
+}));
+
+test('a shell pane with a session left over from an exited agent is archived as a shell', () => fixture(async f => {
+  delete f.pane.agent;
+  const result = await archive(f.options);
+  assert.equal(f.closed(), 1);
+  const record = await f.store.read(result.id);
+  assert.equal(record.panes[0].agent, null);
+  assert.equal(record.panes[0].session_id, null);
+}));
+
 test('an agent the plugin does not support blocks archiving', () => fixture(async f => {
   const codexSession = { agent: 'codex', source: 'herdr:codex', kind: 'id', value: f.pane.agent_session.value };
   for (const session of [codexSession, null]) {

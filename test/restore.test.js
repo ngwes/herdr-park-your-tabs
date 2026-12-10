@@ -62,6 +62,21 @@ test('creates a workspace and leaves its initial tab untouched', () => fixture(a
   assert.equal(apply.workspace_id, 'new');
 }));
 
+test('restores shell panes whether the archive stores agent null or leaves it out, as 1.1.0 did', () => fixture(async f => {
+  f.record.panes = [
+    { pane_id: 'w1:p1', terminal_id: 't1', revision: 1, cwd: f.dir, label: null, agent: null, status: 'unknown', session_id: null },
+    { pane_id: 'w1:p2', terminal_id: 't2', revision: 1, cwd: f.dir, label: 'shell', status: 'unknown', session_id: null }
+  ];
+  f.record.layout = { type: 'split', direction: 'right', ratio: 0.5,
+    first: { type: 'pane', pane_id: 'w1:p1' }, second: { type: 'pane', pane_id: 'w1:p2' } };
+  f.options.id = await f.store.write(f.record);
+  await restore(f.options);
+  const apply = f.calls.find(x => x.method === 'layout.apply').params;
+  assert.equal(apply.root.first.command, undefined);
+  assert.equal(apply.root.second.command, undefined);
+  assert.equal(apply.root.second.label, 'shell');
+}));
+
 test('does not trust a reused workspace ID without surviving terminal identity', () => fixture(async f => {
   f.state.panes = [];
   await restore(f.options);
