@@ -356,7 +356,7 @@ function renderReviews(paneSets) {
   return JSON.parse(child.stdout);
 }
 const reviewPane = (pane_id, agent) => ({ pane_id, agent, agent_status: 'idle', cwd: 'C:\\proj' });
-const claudeWarning = '! Claude Code resumes a session only in the directory it was started in; keep its directory unchanged.';
+const claudeWarning = '! Claude Code resumes a session only in the directory it was started in; check that each Claude pane shows that directory.';
 
 test('archive review warns that Claude Code resumes only in its own directory, once, and only for Claude panes', () => {
   const [claudeOnly, mixed, twoClaude, copilotOnly, shellOnly] = renderReviews([

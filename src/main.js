@@ -165,7 +165,7 @@ function terminalUI() {
     if (lastTab) writeRaw(`  ${style.yellow('! Last tab in workspace: closing also closes the workspace.')}\n`);
     writeRaw(`  ${style.yellow(`! Processes will be stopped; only ${supportedAgentNames()} sessions are restored, and Windows may not detect all of them.`)}\n`);
     if (panes.some(pane => pane.agent === 'claude')) {
-      writeRaw(`  ${style.yellow('! Claude Code resumes a session only in the directory it was started in; keep its directory unchanged.')}\n`);
+      writeRaw(`  ${style.yellow('! Claude Code resumes a session only in the directory it was started in; check that each Claude pane shows that directory.')}\n`);
     }
     writeRaw(`  ${style.yellow('! Check and close are not atomic.')}\n\n`);
     while (true) {
