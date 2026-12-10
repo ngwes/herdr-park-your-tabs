@@ -70,6 +70,24 @@ test('does not trust a reused workspace ID without surviving terminal identity',
   assert.equal(apply.tab_id, undefined);
 }));
 
+test('restores into the given workspace, whatever the archive recorded, without creating one', () => fixture(async f => {
+  f.state.workspaces = [{ workspace_id: 'w2' }];
+  f.state.panes = [{ pane_id: 'w2:p1', terminal_id: 'restarted-term', workspace_id: 'w2', tab_id: 'w2:t1' }];
+  const result = await restore({ ...f.options, targetWorkspaceId: 'w2' });
+  const apply = f.calls.find(x => x.method === 'layout.apply').params;
+  assert.equal(apply.workspace_id, 'w2');
+  assert.equal(result.workspace_id, 'w2');
+  assert.equal(result.created_workspace, false);
+  assert.equal(result.initial_tab_id, null);
+  assert.equal(f.calls.some(x => x.method === 'workspace.create'), false);
+}));
+
+test('refuses to restore when the given workspace has closed, and creates nothing', () => fixture(async f => {
+  await assert.rejects(restore({ ...f.options, targetWorkspaceId: 'w-missing' }),
+    /^Error: Target workspace w-missing is unavailable$/);
+  assert.equal(f.calls.some(x => x.method === 'workspace.create' || x.method === 'layout.apply'), false);
+}));
+
 test('refuses duplicate and already live session IDs', () => fixture(async f => {
   f.state.agents = [{ agent: 'copilot', agent_session: { agent: 'copilot', source: 'herdr:copilot',
     kind: 'id', value: f.session } }];
