@@ -217,7 +217,7 @@ function terminalUI() {
           const end = Math.min(items.length, start + maxRows);
           const lines = [
             `${style.boldCyan('Restore archive')}  ${style.dim(`(${items.length} saved)`)}`,
-            style.dim('Other Herdr servers not checked; new workspace keeps initial tab.'),
+            style.dim('Restores into this workspace; other Herdr servers not checked.'),
             style.dim('Up/Down: select | Enter: restore | d: delete | q/Esc: cancel'),
             ''
           ];
@@ -309,7 +309,7 @@ async function runPopup({ mode, api, store, context, ui }) {
       continue;
     }
     if (choice.action !== 'restore') throw new Error('Invalid selection');
-    const result = await restoreArchive({ api, store, id: selected.id });
+    const result = await restoreArchive({ api, store, id: selected.id, targetWorkspaceId: context.workspace_id });
     (ui.success || ui.print)(`Created tab ${result.tab_id} in workspace ${result.workspace_id}.`);
     (ui.warn || ui.print)('Verify the agents resumed; archive kept.');
     if (result.initial_tab_id) ui.print(`Initial tab kept: ${result.initial_tab_id}.`);

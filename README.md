@@ -84,9 +84,9 @@ a workspace.
 - `d` deletes the selected archive for good, after you confirm with `y` (`[y/N]`);
 - `Esc` or `q` cancels.
 
-The tab goes back into its original workspace when that workspace is still open; otherwise the plugin creates a new
-workspace and adds the tab next to the workspace's first tab, which it leaves alone. Archives are kept until you
-overwrite or delete them.
+The tab is restored into the workspace you open the list from, whichever workspace it was archived from; the plugin
+never creates a workspace. If that workspace closes before the restore, nothing is restored. Archives are kept until
+you overwrite or delete them.
 
 ## What to know before using it
 

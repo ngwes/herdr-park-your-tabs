@@ -107,19 +107,21 @@ test('cancelling picker returns immediately without requiring confirmation', asy
   assert.deepEqual(outcome, { cancelled: true });
 });
 
-test('restores selected archive directly on Enter in English without extra confirmation', async () => {
+test('restores the selected archive on Enter into the workspace the picker was opened from', async () => {
   const session = '11111111-1111-4111-8111-111111111111';
-  const record = { version: 1, workspace_id: 'w1', tab_id: 'w1:t2', tab_label: 'work',
-    workspace_terminal_ids: ['term1'],
-    layout: { type: 'pane', pane_id: 'w1:p2' },
-    panes: [{ pane_id: 'w1:p2', terminal_id: 'term2', revision: 1, cwd: process.cwd(),
+  const record = { version: 1, workspace_id: 'w-old', tab_id: 'w-old:t2', tab_label: 'work',
+    workspace_terminal_ids: ['gone-term'],
+    layout: { type: 'pane', pane_id: 'w-old:p2' },
+    panes: [{ pane_id: 'w-old:p2', terminal_id: 'term2', revision: 1, cwd: process.cwd(),
       label: null, agent: 'copilot', status: 'idle', session_id: session }] };
-  const api = { async call(method) {
+  const calls = [];
+  const api = { async call(method, params) {
+    calls.push({ method, params });
     if (method === 'pane.get') return { type: 'pane_info', pane };
     if (method === 'agent.list') return { type: 'agent_list', agents: [] };
     if (method === 'workspace.list') return { type: 'workspace_list', workspaces: [{ workspace_id: 'w1' }] };
     if (method === 'pane.list') return { type: 'pane_list', panes: [pane] };
-    if (method === 'layout.apply') return { type: 'layout_apply', layout: { workspace_id: 'w1', tab_id: 'w1:t3' } };
+    if (method === 'layout.apply') return { type: 'layout_apply', layout: { workspace_id: params.workspace_id, tab_id: 'w1:t3' } };
     throw new Error('unexpected ' + method);
   }};
   const store = { list: async () => ['arch-1'], read: async () => record };
@@ -131,6 +133,8 @@ test('restores selected archive directly on Enter in English without extra confi
     print: msg => printed.push(msg)
   };
   await main().runPopup({ mode: 'restore', api, store, context: { ...original, terminal_id: 'term1' }, ui });
+  assert.equal(calls.some(c => c.method === 'workspace.create'), false);
+  assert.equal(calls.find(c => c.method === 'layout.apply').params.workspace_id, 'w1');
   assert.match(printed[0], /Created tab w1:t3 in workspace w1/);
   assert.equal(printed[1], 'Verify the agents resumed; archive kept.');
 });

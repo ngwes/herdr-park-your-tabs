@@ -56,7 +56,7 @@ function buildTree(node, panes) {
   return result;
 }
 
-async function restoreArchive({ api, store, id }) {
+async function restoreArchive({ api, store, id, targetWorkspaceId = null }) {
   const record = await store.read(id);
   const sessions = await validateRecord(record);
   const agents = await api.call('agent.list', {});
@@ -86,7 +86,10 @@ async function restoreArchive({ api, store, id }) {
     if (sessions.has(live)) throw new Error('Agent session is already open');
   }
   for (const agent of agents.agents) await checkLive(agent);
-  let originalExists = false;
+  // With a target the tab goes into that workspace; without one, into the archive's workspace if it survives,
+  // else into a new one.
+  const hasTarget = typeof targetWorkspaceId === 'string' && targetWorkspaceId.length > 0;
+  let originalExists = false, targetExists = false;
   for (const workspace of workspaces.workspaces) {
     if (!workspace || typeof workspace.workspace_id !== 'string' || !workspace.workspace_id) {
       throw new Error('Invalid workspace identity');
@@ -94,13 +97,15 @@ async function restoreArchive({ api, store, id }) {
     const result = await api.call('pane.list', { workspace_id: workspace.workspace_id });
     if (result.type !== 'pane_list' || !Array.isArray(result.panes)) throw new Error('Invalid live pane response');
     for (const pane of result.panes) await checkLive(pane);
+    if (hasTarget && workspace.workspace_id === targetWorkspaceId) targetExists = true;
     if (workspace.workspace_id === record.workspace_id && result.panes.some(p =>
       p.workspace_id === record.workspace_id && record.workspace_terminal_ids.includes(p.terminal_id))) {
       originalExists = true;
     }
   }
-  let workspaceId = record.workspace_id, initialTabId = null, createdWorkspace = false;
-  if (!originalExists) {
+  if (hasTarget && !targetExists) throw new Error(`Target workspace ${targetWorkspaceId} is unavailable`);
+  let workspaceId = hasTarget ? targetWorkspaceId : record.workspace_id, initialTabId = null, createdWorkspace = false;
+  if (!hasTarget && !originalExists) {
     let created;
     try { created = await api.call('workspace.create', { cwd: record.panes[0].cwd, focus: false }); }
     catch (error) { throw new Error(`Workspace creation failed; a workspace may have been created: ${error.message}`); }
