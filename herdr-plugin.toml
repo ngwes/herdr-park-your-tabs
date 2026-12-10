@@ -1,6 +1,6 @@
 id = "herdr-park-your-tabs"
 name = "Herdr Park Your Tabs"
-version = "1.1.0"
+version = "1.1.1"
 min_herdr_version = "0.9.5"
 description = "For Windows: park a tab (archive its layout and Copilot CLI / Claude Code sessions, close it) and restore it later with the sessions resumed"
 platforms = ["windows"]

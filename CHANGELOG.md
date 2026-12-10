@@ -1,3 +1,10 @@
+## [1.1.1](https://github.com/ngwes/herdr-park-your-tabs/compare/v1.1.0...v1.1.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* restore tabs that contain plain shell panes ([92b2ee0](https://github.com/ngwes/herdr-park-your-tabs/commit/92b2ee026ed37b8b0b43909d90dfc0c756d2d65638cd5ed0537780f8c716a5c0))
+
 # [1.1.0](https://github.com/ngwes/herdr-park-your-tabs/compare/v1.0.0...v1.1.0) (2026-12-10)
 
 
