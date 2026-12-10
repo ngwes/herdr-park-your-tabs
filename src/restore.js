@@ -1,6 +1,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { treeIds, sessionId, resumeFromProcessInfo } = require('./archive');
+const { treeIds, resumeFromProcessInfo } = require('./archive');
+const { adapterFor, sessionId, sessionKey } = require('./agents');
 
 async function validateRecord(record) {
   if (!record || record.version !== 1 || typeof record.workspace_id !== 'string' ||
@@ -28,10 +29,12 @@ async function validateRecord(record) {
     try { stat = await fs.stat(pane.cwd); }
     catch { throw new Error('Archive directory is unavailable'); }
     if (!stat.isDirectory()) throw new Error('Archive directory is unavailable');
-    if (pane.agent === 'copilot') {
-      const id = sessionId({ agent: 'copilot', source: 'herdr:copilot', kind: 'id', value: pane.session_id });
-      if (sessions.has(id.toLowerCase())) throw new Error('Duplicate session in archive');
-      sessions.add(id.toLowerCase());
+    const adapter = adapterFor(pane.agent);
+    if (adapter) {
+      const id = sessionId({ agent: adapter.id, source: `herdr:${adapter.id}`, kind: 'id', value: pane.session_id }, adapter.id);
+      const key = sessionKey(adapter.id, id);
+      if (sessions.has(key)) throw new Error('Duplicate session in archive');
+      sessions.add(key);
     } else if (pane.agent !== null || pane.session_id !== null) {
       throw new Error('Unsupported archived agent');
     }
@@ -44,9 +47,11 @@ function buildTree(node, panes) {
     first: buildTree(node.first, panes), second: buildTree(node.second, panes) };
   const pane = panes.find(p => p.pane_id === node.pane_id);
   const result = { type: 'pane', cwd: pane.cwd, label: pane.label };
-  if (pane.agent === 'copilot') {
-    result.command = ['copilot.exe', `--resume=${pane.session_id}`];
-    result.env = { COPILOT_DISABLE_RESUME_AUTO_CD: '1' };
+  const adapter = adapterFor(pane.agent);
+  if (adapter) {
+    const { command, env } = adapter.restore(pane.session_id);
+    result.command = command;
+    if (env) result.env = env;
   }
   return result;
 }
@@ -60,22 +65,25 @@ async function restoreArchive({ api, store, id }) {
       workspaces.type !== 'workspace_list' || !Array.isArray(workspaces.workspaces)) {
     throw new Error('Invalid live session response');
   }
+  // Session keys are per agent, so a live session of an agent the archive does not contain can never collide.
+  const archivedAgents = new Set(record.panes.map(p => p.agent).filter(a => adapterFor(a)));
   const resolvedLive = new Map();
   async function checkLive(pane) {
-    if (pane.agent === 'copilot' || pane.agent_session?.agent === 'copilot') {
-      let live;
-      if (pane.agent_session) {
-        live = sessionId(pane.agent_session).toLowerCase();
-      } else {
-        if (!resolvedLive.has(pane.pane_id)) {
-          resolvedLive.set(pane.pane_id, await resumeFromProcessInfo(api, pane.pane_id));
-        }
-        const recovered = resolvedLive.get(pane.pane_id);
-        if (!recovered) throw new Error('Live Copilot session cannot be verified');
-        live = recovered.toLowerCase();
+    const agent = adapterFor(pane.agent) ? pane.agent : pane.agent_session?.agent;
+    const adapter = adapterFor(agent);
+    if (!adapter || !archivedAgents.has(agent)) return;
+    let live;
+    if (pane.agent_session) {
+      live = sessionKey(agent, sessionId(pane.agent_session, agent));
+    } else {
+      if (!resolvedLive.has(pane.pane_id)) {
+        resolvedLive.set(pane.pane_id, await resumeFromProcessInfo(api, pane.pane_id, agent));
       }
-      if (sessions.has(live)) throw new Error('Copilot session is already open');
+      const recovered = resolvedLive.get(pane.pane_id);
+      if (!recovered) throw new Error(`Live ${adapter.name} session in pane ${pane.pane_id} cannot be verified`);
+      live = sessionKey(agent, recovered);
     }
+    if (sessions.has(live)) throw new Error('Agent session is already open');
   }
   for (const agent of agents.agents) await checkLive(agent);
   let originalExists = false;

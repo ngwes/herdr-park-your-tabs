@@ -8,7 +8,8 @@
     "herdr-plugin",
     "terminal-multiplexer",
     "coding-agents",
-    "copilot-cli"
+    "copilot-cli",
+    "claude-code"
   ],
   "repository": {
     "type": "git",
