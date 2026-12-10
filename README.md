@@ -27,7 +27,9 @@ shell in the same directory, without its process.
 - For Copilot panes: `copilot.exe` on the same `PATH`, and Herdr's Copilot integration installed
   (`herdr integration install copilot`), so that Herdr reports each pane's session ID.
 - For Claude panes: `claude.exe` on the same `PATH` (the native installer puts it in `%USERPROFILE%\.local\bin`), and
-  Herdr's Claude integration installed (`herdr integration install claude`).
+  Herdr's Claude integration installed (`herdr integration install claude`), so that Herdr reports each pane's session
+  ID. Claude Code installed through npm (where the process is `node.exe`) is supported only when Herdr reports its
+  session, as the plugin cannot recover it from the process.
 
 ## Installation
 
@@ -97,8 +99,9 @@ overwrite or delete them.
   the close is uncertain, check whether the tab is still open before trying again.
 - **A restored tab is not proof that the agent resumed.** Check the conversation is there. Copilot is started with
   `COPILOT_DISABLE_RESUME_AUTO_CD=1` so that it stays in the directory you confirmed.
-- **Claude Code resumes a session only in the directory it was started in.** Do not change a Claude pane's directory in
-  the review step; the review warns you when the tab has a Claude pane.
+- **Claude Code resumes a session only in the directory it was started in.** In the review step, check that each
+  Claude pane's directory is the one Claude was started in. If Herdr shows a stale one (see above), correct it with
+  `e`; otherwise leave it unchanged. The review warns you when the tab has a Claude pane.
 - **Restore refuses a session that is already open**, but it can only check the current Herdr server, not others.
 
 ## Where archives are stored
