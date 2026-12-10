@@ -2,14 +2,15 @@
   "name": "herdr-park-your-tabs",
   "version": "1.1.0",
   "private": true,
-  "description": "Herdr plugin: park a tab (archive its layout and agent sessions, close it) and restore it later with the sessions resumed.",
+  "description": "Herdr plugin for Windows: park a tab (archive its layout and agent sessions, close it) and restore it later with the sessions resumed.",
   "keywords": [
     "herdr",
     "herdr-plugin",
     "terminal-multiplexer",
     "coding-agents",
     "copilot-cli",
-    "claude-code"
+    "claude-code",
+    "windows"
   ],
   "repository": {
     "type": "git",
