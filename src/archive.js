@@ -1,34 +1,8 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { isDeepStrictEqual } = require('node:util');
+const { adapterFor, sessionId, sessionKey, agentFromArgv } = require('./agents');
 
-const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-function sessionId(session) {
-  if (!session || session.agent !== 'copilot' || session.source !== 'herdr:copilot' ||
-      session.kind !== 'id' || typeof session.value !== 'string' || !SESSION_ID.test(session.value)) {
-    throw new Error('Missing or invalid Copilot session');
-  }
-  return session.value;
-}
-function isCopilotProgram(program) {
-  if (typeof program !== 'string' || !program) return false;
-  const base = path.win32.basename(program).toLowerCase();
-  return base === 'copilot' || base === 'copilot.exe' || base === 'copilot.cmd' || base === 'copilot.bat';
-}
-function resumeFromArgv(argv) {
-  if (!Array.isArray(argv) || !isCopilotProgram(argv[0])) return null;
-  for (let i = 1; i < argv.length; i++) {
-    const arg = argv[i];
-    if (typeof arg !== 'string') continue;
-    if (arg.startsWith('--resume=')) {
-      const value = arg.slice('--resume='.length);
-      if (SESSION_ID.test(value)) return value;
-    } else if (arg === '--resume' && typeof argv[i + 1] === 'string' && SESSION_ID.test(argv[i + 1])) {
-      return argv[i + 1];
-    }
-  }
-  return null;
-}
 function collectLayoutCommands(node, map = new Map()) {
   if (!node || typeof node !== 'object') return map;
   if (node.type === 'pane' && typeof node.pane_id === 'string') {
@@ -39,15 +13,19 @@ function collectLayoutCommands(node, map = new Map()) {
   }
   return map;
 }
-async function resumeFromProcessInfo(api, paneId) {
+function resumeFromArgv(argv, agent) {
+  const found = agentFromArgv(argv);
+  return found?.agent === agent ? found.id : null;
+}
+async function resumeFromProcessInfo(api, paneId, agent) {
   if (typeof paneId !== 'string' || !paneId) return null;
   const result = await api.call('pane.process_info', { pane_id: paneId });
   if (result.type !== 'pane_process_info' || !Array.isArray(result.process_info?.foreground_processes)) return null;
   const found = new Set();
   let matched = null;
   for (const proc of result.process_info.foreground_processes) {
-    const id = resumeFromArgv(proc?.argv);
-    if (id) { found.add(id.toLowerCase()); matched = id; }
+    const id = resumeFromArgv(proc?.argv, agent);
+    if (id) { found.add(sessionKey(agent, id)); matched = id; }
   }
   return found.size === 1 ? matched : null;
 }
@@ -109,14 +87,15 @@ async function snapshot(api, context) {
         pane.revision < 0 || !['idle', 'working', 'blocked', 'done', 'unknown'].includes(pane.agent_status)) {
       throw new Error('Invalid pane identity or status');
     }
-    if (pane.agent === 'copilot') {
+    if (adapterFor(pane.agent)) {
       if (pane.agent_session != null) {
-        sessionId(pane.agent_session);
+        sessionId(pane.agent_session, pane.agent);
         resolvedSessions.set(pane.pane_id, pane.agent_session);
       } else {
-        const recovered = resumeFromArgv(commands.get(pane.pane_id)) ?? await resumeFromProcessInfo(api, pane.pane_id);
-        if (!recovered) sessionId(pane.agent_session);
-        resolvedSessions.set(pane.pane_id, { agent: 'copilot', source: 'herdr:copilot', kind: 'id', value: recovered });
+        const recovered = resumeFromArgv(commands.get(pane.pane_id), pane.agent) ??
+          await resumeFromProcessInfo(api, pane.pane_id, pane.agent);
+        if (!recovered) sessionId(pane.agent_session, pane.agent);
+        resolvedSessions.set(pane.pane_id, { agent: pane.agent, source: `herdr:${pane.agent}`, kind: 'id', value: recovered });
       }
     } else if (pane.agent != null || pane.agent_session != null) throw new Error('Unsupported or mismatched agent');
   }
@@ -139,8 +118,11 @@ async function findMatchingArchive(store, initial) {
   const ids = await store.list();
   if (!ids.length) return null;
   const currentSessions = initial.panes
-    .filter(p => p.agent === 'copilot')
-    .map(p => (initial.resolvedSessions.get(p.pane_id) ?? p.agent_session)?.value?.toLowerCase())
+    .filter(p => adapterFor(p.agent))
+    .map(p => {
+      const value = (initial.resolvedSessions.get(p.pane_id) ?? p.agent_session)?.value;
+      return value ? sessionKey(p.agent, value) : null;
+    })
     .filter(Boolean);
   const currentSet = new Set(currentSessions);
   const tabLabel = typeof initial.tab.label === 'string' ? initial.tab.label.trim() : '';
@@ -150,8 +132,8 @@ async function findMatchingArchive(store, initial) {
     try { record = await store.read(id); } catch { continue; }
     if (!record || !Array.isArray(record.panes)) continue;
     const recordSessions = record.panes
-      .filter(p => p?.agent === 'copilot' && typeof p.session_id === 'string' && p.session_id)
-      .map(p => p.session_id.toLowerCase());
+      .filter(p => adapterFor(p?.agent) && typeof p.session_id === 'string' && p.session_id)
+      .map(p => sessionKey(p.agent, p.session_id));
     const recordSet = new Set(recordSessions);
     let rank = 0;
     if (currentSet.size > 0) {
@@ -195,7 +177,7 @@ async function archiveTab({ api, store, context, confirmArchive }) {
     const resolved = initial.resolvedSessions.get(pane.pane_id) ?? pane.agent_session;
     panes.push({ pane_id: pane.pane_id, terminal_id: pane.terminal_id, revision: pane.revision,
       cwd, label: pane.label ?? null, agent: pane.agent, status: pane.agent_status,
-      session_id: pane.agent === 'copilot' ? sessionId(resolved) : null });
+      session_id: adapterFor(pane.agent) ? sessionId(resolved, pane.agent) : null });
   }
   const description = typeof decision.description === 'string' && decision.description.trim()
     ? decision.description.trim() : null;
@@ -221,4 +203,4 @@ async function archiveTab({ api, store, context, confirmArchive }) {
   return { id, overwritten: Boolean(overwriteId) };
 }
 
-module.exports = { archiveTab, treeIds, sessionId, snapshot, resumeFromProcessInfo };
+module.exports = { archiveTab, treeIds, snapshot, resumeFromProcessInfo };
