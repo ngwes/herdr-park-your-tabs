@@ -35,7 +35,7 @@ async function validateRecord(record) {
       const key = sessionKey(adapter.id, id);
       if (sessions.has(key)) throw new Error('Duplicate session in archive');
       sessions.add(key);
-    } else if (pane.agent !== null || pane.session_id !== null) {
+    } else if (pane.agent != null || pane.session_id != null) {
       throw new Error('Unsupported archived agent');
     }
   }

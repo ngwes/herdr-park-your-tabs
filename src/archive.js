@@ -97,7 +97,7 @@ async function snapshot(api, context) {
         if (!recovered) sessionId(pane.agent_session, pane.agent);
         resolvedSessions.set(pane.pane_id, { agent: pane.agent, source: `herdr:${pane.agent}`, kind: 'id', value: recovered });
       }
-    } else if (pane.agent != null || pane.agent_session != null) throw new Error('Unsupported or mismatched agent');
+    } else if (pane.agent != null) throw new Error('Unsupported or mismatched agent');
   }
   return { tab, layout, panes, workspace, workspacePanes: panesResult.panes, resolvedSessions };
 }
@@ -176,7 +176,7 @@ async function archiveTab({ api, store, context, confirmArchive }) {
     }
     const resolved = initial.resolvedSessions.get(pane.pane_id) ?? pane.agent_session;
     panes.push({ pane_id: pane.pane_id, terminal_id: pane.terminal_id, revision: pane.revision,
-      cwd, label: pane.label ?? null, agent: pane.agent, status: pane.agent_status,
+      cwd, label: pane.label ?? null, agent: pane.agent ?? null, status: pane.agent_status,
       session_id: adapterFor(pane.agent) ? sessionId(resolved, pane.agent) : null });
   }
   const description = typeof decision.description === 'string' && decision.description.trim()
