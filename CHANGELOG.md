@@ -1,3 +1,17 @@
+# [1.1.0](https://github.com/ngwes/herdr-park-your-tabs/compare/v1.0.0...v1.1.0) (2026-12-10)
+
+
+### Bug Fixes
+
+* ask to check Claude pane directories instead of keeping them unchanged ([a459951](https://github.com/ngwes/herdr-park-your-tabs/commit/a45995133aa750368ba5b435938114d78cf22e57df14870a9dece8a599b01c7f))
+* check live sessions only for agents the archive contains ([353a8c9](https://github.com/ngwes/herdr-park-your-tabs/commit/353a8c98b451264783c5b6de27acea5e567e8300df868580fab15158117c5251))
+* do not take a forked Claude session for its parent ([f89b139](https://github.com/ngwes/herdr-park-your-tabs/commit/f89b139608de6f24054a65f5f0d628800d80185e6dc9164556bad0d431006497))
+
+
+### Features
+
+* archive and restore Claude Code sessions ([25cebfe](https://github.com/ngwes/herdr-park-your-tabs/commit/25cebfed10b3f6ede6c9059e4464af8d4d6aa16ef0e4bb7dc035c87f8bb67f3d))
+
 # 1.0.0 (2026-12-10)
 
 
