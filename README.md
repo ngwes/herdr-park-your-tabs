@@ -33,11 +33,25 @@ shell in the same directory, without its process.
 
 ## Installation
 
-```sh
+This repository uses SHA-256 object IDs, which Herdr's installer does not expect: a plain
+`herdr plugin install ngwes/herdr-park-your-tabs` fails with
+`fatal: mismatched algorithms: client sha1; server sha256`, and so does installing from Herdr's plugin list.
+Until that changes, tell git to use SHA-256 for the install command only. In PowerShell:
+
+```powershell
+$env:GIT_DEFAULT_HASH = 'sha256'
 herdr plugin install ngwes/herdr-park-your-tabs
+Remove-Item Env:GIT_DEFAULT_HASH
 ```
 
-Herdr shows what the plugin will run before installing it. To update it later, run `herdr plugin update`.
+In Git Bash:
+
+```sh
+GIT_DEFAULT_HASH=sha256 herdr plugin install ngwes/herdr-park-your-tabs
+```
+
+Herdr shows what the plugin will run before installing it. To update it later, run `herdr plugin update` the
+same way, with `GIT_DEFAULT_HASH` set to `sha256`. The variable only affects repositories git creates while it is set.
 
 The plugin has no default key bindings and never edits your configuration. Add your own to Herdr's `config.toml`,
 checking first that the keys are free, for example:
