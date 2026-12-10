@@ -1,7 +1,7 @@
 # Herdr Park Your Tabs
 
-A [Herdr](https://github.com/herdrdev/herdr) plugin that parks a tab: it archives the tab's layout and its agents'
-sessions, closes the tab, and later restores it with each session resumed in its own pane.
+A [Herdr](https://github.com/herdrdev/herdr) plugin **for Windows** that parks a tab: it archives the tab's layout and
+its agents' sessions, closes the tab, and later restores it with each session resumed in its own pane.
 
 It saves the layout geometry, each pane's directory and label, and a reference to each agent session. It does not
 copy conversation transcripts: the agent keeps those, and resuming depends on the agent still having them.
