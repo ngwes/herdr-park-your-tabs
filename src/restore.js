@@ -65,23 +65,25 @@ async function restoreArchive({ api, store, id }) {
       workspaces.type !== 'workspace_list' || !Array.isArray(workspaces.workspaces)) {
     throw new Error('Invalid live session response');
   }
+  // Session keys are per agent, so a live session of an agent the archive does not contain can never collide.
+  const archivedAgents = new Set(record.panes.map(p => p.agent).filter(a => adapterFor(a)));
   const resolvedLive = new Map();
   async function checkLive(pane) {
     const agent = adapterFor(pane.agent) ? pane.agent : pane.agent_session?.agent;
-    if (adapterFor(agent)) {
-      let live;
-      if (pane.agent_session) {
-        live = sessionKey(agent, sessionId(pane.agent_session, agent));
-      } else {
-        if (!resolvedLive.has(pane.pane_id)) {
-          resolvedLive.set(pane.pane_id, await resumeFromProcessInfo(api, pane.pane_id, agent));
-        }
-        const recovered = resolvedLive.get(pane.pane_id);
-        if (!recovered) throw new Error('Live agent session cannot be verified');
-        live = sessionKey(agent, recovered);
+    const adapter = adapterFor(agent);
+    if (!adapter || !archivedAgents.has(agent)) return;
+    let live;
+    if (pane.agent_session) {
+      live = sessionKey(agent, sessionId(pane.agent_session, agent));
+    } else {
+      if (!resolvedLive.has(pane.pane_id)) {
+        resolvedLive.set(pane.pane_id, await resumeFromProcessInfo(api, pane.pane_id, agent));
       }
-      if (sessions.has(live)) throw new Error('Agent session is already open');
+      const recovered = resolvedLive.get(pane.pane_id);
+      if (!recovered) throw new Error(`Live ${adapter.name} session in pane ${pane.pane_id} cannot be verified`);
+      live = sessionKey(agent, recovered);
     }
+    if (sessions.has(live)) throw new Error('Agent session is already open');
   }
   for (const agent of agents.agents) await checkLive(agent);
   let originalExists = false;

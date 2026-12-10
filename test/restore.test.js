@@ -85,7 +85,7 @@ test('refuses duplicate and already live session IDs', () => fixture(async f => 
 
 test('rejects unknown live Copilot sessions rather than assume they differ', () => fixture(async f => {
   f.state.agents = [{ pane_id: 'w1:p9', agent: 'copilot', agent_session: null }];
-  await assert.rejects(restore(f.options), /session/i);
+  await assert.rejects(restore(f.options), /^Error: Live Copilot CLI session in pane w1:p9 cannot be verified$/);
   assert.equal(f.calls.some(x => x.method === 'layout.apply'), false);
 }));
 
@@ -229,7 +229,42 @@ test('verifies a live Claude Code session via pane.process_info when Herdr repor
 test('rejects an unknown live Claude Code session rather than assume it differs', () => fixture(async f => {
   f.options.id = await asClaude(f);
   f.state.agents = [{ pane_id: 'w1:p9', agent: 'claude', agent_session: null }];
-  await assert.rejects(restore(f.options), /session/i);
+  await assert.rejects(restore(f.options), /^Error: Live Claude Code session in pane w1:p9 cannot be verified$/);
+  assert.equal(f.calls.some(x => x.method === 'layout.apply'), false);
+}));
+
+test('a Copilot-only archive restores while a live Claude pane has no verifiable session', () => fixture(async f => {
+  f.state.agents = [{ pane_id: 'w1:p9', agent: 'claude', agent_session: null }];
+  f.state.panes = [...f.state.panes, { pane_id: 'w1:p8', terminal_id: 'live', workspace_id: 'w1', tab_id: 'w1:t2',
+    agent: 'claude', agent_session: null }];
+  assert.equal((await restore(f.options)).tab_id, 'new:t2');
+  assert.equal(f.calls.some(x => x.method === 'pane.process_info'), false);
+}));
+
+test('a Claude-only archive restores while a live Copilot pane has no verifiable session', () => fixture(async f => {
+  f.options.id = await asClaude(f);
+  f.state.agents = [{ pane_id: 'w1:p9', agent: 'copilot', agent_session: null }];
+  f.state.panes = [...f.state.panes, { pane_id: 'w1:p8', terminal_id: 'live', workspace_id: 'w1', tab_id: 'w1:t2',
+    agent: 'copilot', agent_session: null }];
+  assert.equal((await restore(f.options)).tab_id, 'new:t2');
+  assert.equal(f.calls.some(x => x.method === 'pane.process_info'), false);
+}));
+
+test('a shell-only archive restores while live agent panes have no verifiable session', () => fixture(async f => {
+  f.record.panes[0].agent = null; f.record.panes[0].session_id = null;
+  f.options.id = await f.store.write(f.record);
+  f.state.agents = [{ pane_id: 'w1:p9', agent: 'claude', agent_session: null },
+    { pane_id: 'w1:p8', agent: 'copilot', agent_session: null }];
+  assert.equal((await restore(f.options)).tab_id, 'new:t2');
+}));
+
+test('still verifies a live agent the archive contains, among live agents it does not', () => fixture(async f => {
+  const live = [{ pane_id: 'w1:p9', agent: 'claude', agent_session: null },
+    { pane_id: 'w1:p8', agent: 'copilot', agent_session: null }];
+  f.state.agents = live;
+  await assert.rejects(restore(f.options), /^Error: Live Copilot CLI session in pane w1:p8 cannot be verified$/);
+  f.options.id = await asClaude(f);
+  await assert.rejects(restore(f.options), /^Error: Live Claude Code session in pane w1:p9 cannot be verified$/);
   assert.equal(f.calls.some(x => x.method === 'layout.apply'), false);
 }));
 
