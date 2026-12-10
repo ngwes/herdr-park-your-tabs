@@ -1,3 +1,10 @@
+# [1.2.0](https://github.com/ngwes/herdr-park-your-tabs/compare/v1.1.1...v1.2.0) (2026-12-10)
+
+
+### Features
+
+* restore an archived tab into the workspace the list is opened from ([f51674c](https://github.com/ngwes/herdr-park-your-tabs/commit/f51674c2080051311431143e580aab0ac5e443d3f522c191d594dc9d4c5534eb))
+
 ## [1.1.1](https://github.com/ngwes/herdr-park-your-tabs/compare/v1.1.0...v1.1.1) (2026-12-10)
 
 
