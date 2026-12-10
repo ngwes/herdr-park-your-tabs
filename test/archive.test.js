@@ -152,6 +152,33 @@ test('recovers a Claude Code session from pane.process_info when Herdr reports n
   assert.equal(saved.panes[0].session_id, resumed);
 }));
 
+test('does not take the parent of a forked Claude Code session for the pane session', () => fixture(async f => {
+  const parent = randomUUID();
+  claudePane(f); delete f.pane.agent_session;
+  f.data.layout.root.command = ['claude.exe', '--resume', parent, '--fork-session'];
+  await assert.rejects(archive(f.options), /Missing or invalid Claude Code session/);
+  const original = f.api.call;
+  f.api.call = async (method, params) => {
+    if (method === 'pane.process_info') {
+      return { type: 'pane_process_info', process_info: { pane_id: params.pane_id,
+        foreground_processes: [{ pid: 100, name: 'claude.exe', argv: ['claude.exe', '--fork-session', '-r', parent] }] } };
+    }
+    return original(method, params);
+  };
+  delete f.data.layout.root.command;
+  await assert.rejects(archive(f.options), /Missing or invalid Claude Code session/);
+  assert.equal(f.closed(), 0); assert.deepEqual(await f.store.list(), []);
+}));
+
+test('archives a forked Claude Code pane with the session Herdr reports for it', () => fixture(async f => {
+  const parent = randomUUID();
+  claudePane(f);
+  f.data.layout.root.command = ['claude.exe', '--resume', parent, '--fork-session'];
+  const record = await f.store.read((await archive(f.options)).id);
+  assert.equal(record.panes[0].session_id, f.pane.agent_session.value);
+  assert.notEqual(record.panes[0].session_id, parent);
+}));
+
 test('does not take a Copilot resume command for a Claude pane session', () => fixture(async f => {
   claudePane(f); delete f.pane.agent_session;
   f.data.layout.root.command = ['copilot.exe', `--resume=${randomUUID()}`];

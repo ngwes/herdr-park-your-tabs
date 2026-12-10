@@ -150,6 +150,21 @@ test('takes the first valid Claude session when an earlier flag has no valid val
   assert.deepEqual(agentFromArgv(['claude.exe', 7, null, `--resume=${ID}`]), { agent: 'claude', id: ID });
 });
 
+test('a forked Claude session runs under a new id, so its parent id is not taken for it', () => {
+  for (const flags of [['--resume', ID, '--fork-session'], ['--fork-session', '--resume', ID],
+    ['-r', ID, '--fork-session'], [`--resume=${ID}`, '--fork-session'], ['--session-id', ID, '--fork-session'],
+    [`--session-id=${ID}`, '--fork-session']]) {
+    assert.equal(agentFromArgv(['claude.exe', ...flags]), null, flags.join(' '));
+    assert.equal(AGENTS.claude.resumeFromArgv(['claude.exe', ...flags]), null, flags.join(' '));
+  }
+});
+
+test('--fork-session only matters to Claude, and only as a flag of its own', () => {
+  assert.deepEqual(agentFromArgv(['copilot.exe', `--resume=${ID}`, '--fork-session']), { agent: 'copilot', id: ID });
+  assert.deepEqual(agentFromArgv(['claude.exe', '--resume', ID, '--fork-session-not']), { agent: 'claude', id: ID });
+  assert.deepEqual(agentFromArgv(['claude.exe', '--resume', ID, '-p', '--fork-sessions']), { agent: 'claude', id: ID });
+});
+
 test('Claude flags are not mistaken for Copilot ones, nor the other way round', () => {
   assert.equal(agentFromArgv(['copilot.exe', '-r', ID]), null);
   assert.equal(agentFromArgv(['copilot.exe', '--session-id', ID]), null);

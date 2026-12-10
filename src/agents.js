@@ -33,6 +33,8 @@ const claude = Object.freeze({
   name: 'Claude Code',
   programs: Object.freeze(['claude', 'claude.exe', 'claude.cmd']),
   resumeFromArgv(argv) {
+    // A forked session runs under a new id, so the id on the command line is its parent's, not its own.
+    if (Array.isArray(argv) && argv.includes('--fork-session')) return null;
     return sessionIdFromFlags(argv, { spaced: ['--resume', '-r', '--session-id'], inline: ['--resume', '--session-id'] });
   },
   restore(id) {
