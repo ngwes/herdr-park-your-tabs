@@ -12,8 +12,14 @@ test('Copilot CLI is the registered agent, found by its Herdr id', () => {
   assert.equal(AGENTS.copilot.name, 'Copilot CLI');
 });
 
+test('Claude Code is a registered agent, found by its Herdr id', () => {
+  assert.equal(adapterFor('claude'), AGENTS.claude);
+  assert.equal(AGENTS.claude.id, 'claude');
+  assert.equal(AGENTS.claude.name, 'Claude Code');
+});
+
 test('agents Herdr recognizes but the plugin does not support have no adapter', () => {
-  for (const agent of ['codex', 'claude', 'constructor', '__proto__', '', null, undefined, 42]) {
+  for (const agent of ['codex', 'constructor', '__proto__', '', null, undefined, 42]) {
     assert.equal(adapterFor(agent), null, String(agent));
   }
 });
@@ -25,6 +31,20 @@ test('the registry cannot be changed at runtime', () => {
 
 test('accepts the session Herdr reports for a Copilot pane and returns its id', () => {
   assert.equal(sessionId(herdrSession(), 'copilot'), ID);
+});
+
+test('accepts the session Herdr reports for a Claude pane and returns its id', () => {
+  const session = herdrSession({ agent: 'claude', source: 'herdr:claude' });
+  assert.equal(sessionId(session, 'claude'), ID);
+});
+
+test('a session reported for one agent is not accepted for the other', () => {
+  const claudeSession = herdrSession({ agent: 'claude', source: 'herdr:claude' });
+  assert.throws(() => sessionId(claudeSession, 'copilot'), { message: 'Missing or invalid Copilot CLI session' });
+  assert.throws(() => sessionId(herdrSession(), 'claude'), { message: 'Missing or invalid Claude Code session' });
+  assert.throws(() => sessionId(null, 'claude'), { message: 'Missing or invalid Claude Code session' });
+  assert.throws(() => sessionId({ ...claudeSession, value: 'nope' }, 'claude'),
+    { message: 'Missing or invalid Claude Code session' });
 });
 
 test('rejects a session that Herdr did not report for that agent', () => {
@@ -100,4 +120,46 @@ test('resumes a Copilot session with its own command and environment', () => {
     command: ['copilot.exe', `--resume=${ID}`],
     env: { COPILOT_DISABLE_RESUME_AUTO_CD: '1' }
   });
+});
+
+test('finds the Claude session in every form of its resume and session-id flags', () => {
+  const forms = [
+    ['--resume', ID], [`--resume=${ID}`], ['-r', ID], ['--session-id', ID], [`--session-id=${ID}`]
+  ];
+  for (const flags of forms) {
+    assert.deepEqual(agentFromArgv(['claude.exe', ...flags]), { agent: 'claude', id: ID }, flags.join(' '));
+  }
+});
+
+test('finds the Claude session when Claude is launched by full path, shim or other casing', () => {
+  for (const program of ['C:\\Users\\me\\.local\\bin\\claude.exe', 'C:/tools/claude.cmd', 'claude', 'CLAUDE.EXE']) {
+    assert.deepEqual(agentFromArgv([program, '--model', 'opus', '--resume', ID]), { agent: 'claude', id: ID }, program);
+  }
+});
+
+test('finds no Claude session when the command does not resume one', () => {
+  for (const flags of [[], ['--resume'], ['-r'], ['--session-id'], [`-r=${ID}`], ['--resume=not-a-uuid'],
+    ['--resume', 'not-a-uuid'], ['-r', 'not-a-uuid'], ['--session-id', 'not-a-uuid'], ['--continue'],
+    ['--model', 'opus']]) {
+    assert.equal(agentFromArgv(['claude.exe', ...flags]), null, flags.join(' '));
+  }
+});
+
+test('takes the first valid Claude session when an earlier flag has no valid value', () => {
+  assert.deepEqual(agentFromArgv(['claude.exe', '--resume', 'nope', '-r', ID]), { agent: 'claude', id: ID });
+  assert.deepEqual(agentFromArgv(['claude.exe', 7, null, `--resume=${ID}`]), { agent: 'claude', id: ID });
+});
+
+test('Claude flags are not mistaken for Copilot ones, nor the other way round', () => {
+  assert.equal(agentFromArgv(['copilot.exe', '-r', ID]), null);
+  assert.equal(agentFromArgv(['copilot.exe', '--session-id', ID]), null);
+  assert.equal(agentFromArgv(['copilot.exe', `--session-id=${ID}`]), null);
+  assert.deepEqual(agentFromArgv(['copilot.exe', `--resume=${ID}`]), { agent: 'copilot', id: ID });
+  assert.deepEqual(agentFromArgv(['claude.exe', `--resume=${ID}`]), { agent: 'claude', id: ID });
+});
+
+test('resumes a Claude session with its own command and no environment change', () => {
+  const restored = AGENTS.claude.restore(ID);
+  assert.deepEqual(restored, { command: ['claude.exe', '--resume', ID] });
+  assert.equal('env' in restored, false);
 });

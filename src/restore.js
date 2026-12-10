@@ -51,7 +51,7 @@ function buildTree(node, panes) {
   if (adapter) {
     const { command, env } = adapter.restore(pane.session_id);
     result.command = command;
-    result.env = env;
+    if (env) result.env = env;
   }
   return result;
 }

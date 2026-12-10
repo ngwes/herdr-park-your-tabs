@@ -132,7 +132,7 @@ test('restores selected archive directly on Enter in English without extra confi
   };
   await main().runPopup({ mode: 'restore', api, store, context: { ...original, terminal_id: 'term1' }, ui });
   assert.match(printed[0], /Created tab w1:t3 in workspace w1/);
-  assert.match(printed[1], /archive kept/i);
+  assert.equal(printed[1], 'Verify the agents resumed; archive kept.');
 });
 
 test('archive review passes warnings and cancelling returns cancelled cleanly', async () => {
@@ -326,4 +326,55 @@ test('terminalUI prompts to overwrite existing archive, pre-fills editable descr
   const child = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 5000 });
   assert.ifError(child.error);
   assert.equal(child.status, 0, child.stderr);
+});
+
+// Renders the archive review for each set of panes and returns what the user sees, without colours.
+function renderReviews(paneSets) {
+  const mainPath = path.resolve(__dirname, '../src/main.js');
+  const script = `
+    const write = process.stdout.write.bind(process.stdout);
+    const output = [];
+    process.stdin.isTTY = true;
+    process.stdout.isTTY = true;
+    process.stdout.write = chunk => { output.push(String(chunk)); return true; };
+    require('node:readline/promises').createInterface = () => ({ question: async () => 'n', close() {} });
+    const { terminalUI } = require(${JSON.stringify(mainPath)});
+    (async () => {
+      const ui = terminalUI();
+      const rendered = [];
+      for (const panes of ${JSON.stringify(paneSets)}) {
+        output.length = 0;
+        await ui.reviewArchive({ tabLabel: 'dev', lastTab: false, hasActive: false, hasShell: false, panes });
+        rendered.push(output.join('').replace(/\\x1b\\[[0-9;]*m/g, ''));
+      }
+      write(JSON.stringify(rendered));
+    })().catch(e => { console.error(e); process.exit(1); });
+  `;
+  const child = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 5000 });
+  assert.ifError(child.error);
+  assert.equal(child.status, 0, child.stderr);
+  return JSON.parse(child.stdout);
+}
+const reviewPane = (pane_id, agent) => ({ pane_id, agent, agent_status: 'idle', cwd: 'C:\\proj' });
+const claudeWarning = '! Claude Code resumes a session only in the directory it was started in; keep its directory unchanged.';
+
+test('archive review warns that Claude Code resumes only in its own directory, once, and only for Claude panes', () => {
+  const [claudeOnly, mixed, twoClaude, copilotOnly, shellOnly] = renderReviews([
+    [reviewPane('w1:p1', 'claude')],
+    [reviewPane('w1:p1', 'copilot'), reviewPane('w1:p2', 'claude'), reviewPane('w1:p3', null)],
+    [reviewPane('w1:p1', 'claude'), reviewPane('w1:p2', 'claude')],
+    [reviewPane('w1:p1', 'copilot')],
+    [reviewPane('w1:p1', null)]
+  ]);
+  for (const rendered of [claudeOnly, mixed, twoClaude]) {
+    assert.equal(rendered.split(claudeWarning).length - 1, 1);
+    assert.ok(rendered.indexOf('Warnings:') < rendered.indexOf(claudeWarning));
+  }
+  for (const rendered of [copilotOnly, shellOnly]) assert.doesNotMatch(rendered, /Claude Code resumes/);
+});
+
+test('archive review names the supported agents in the process-loss warning', () => {
+  const [rendered] = renderReviews([[reviewPane('w1:p1', 'copilot')]]);
+  assert.match(rendered, /! Processes will be stopped; only Copilot CLI and Claude Code sessions are restored, and Windows may not detect all of them\./);
+  assert.doesNotMatch(rendered, /non-Copilot/);
 });

@@ -4,6 +4,7 @@ const { createApi } = require('./api');
 const { createStore } = require('./store');
 const { archiveTab } = require('./archive');
 const { restoreArchive } = require('./restore');
+const { AGENTS } = require('./agents');
 
 function sanitize(value) {
   return String(value ?? '').replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, ' ');
@@ -26,6 +27,10 @@ const style = {
   boldRed: text => ansi('1;31', text),
   inverse: text => ansi('7', text)
 };
+function supportedAgentNames() {
+  const names = Object.values(AGENTS).map(agent => agent.name);
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names.join('');
+}
 function formatDate(value) {
   if (!value) return null;
   const date = value instanceof Date ? value : new Date(value);
@@ -158,7 +163,10 @@ function terminalUI() {
     writeRaw(`\n${style.boldYellow('Warnings:')}\n`);
     if (hasActive) writeRaw(`  ${style.yellow('! Active, blocked, or unknown agent status.')}\n`);
     if (lastTab) writeRaw(`  ${style.yellow('! Last tab in workspace: closing also closes the workspace.')}\n`);
-    writeRaw(`  ${style.yellow('! Processes will be stopped; non-Copilot processes cannot be restored and Windows may not detect all of them.')}\n`);
+    writeRaw(`  ${style.yellow(`! Processes will be stopped; only ${supportedAgentNames()} sessions are restored, and Windows may not detect all of them.`)}\n`);
+    if (panes.some(pane => pane.agent === 'claude')) {
+      writeRaw(`  ${style.yellow('! Claude Code resumes a session only in the directory it was started in; keep its directory unchanged.')}\n`);
+    }
     writeRaw(`  ${style.yellow('! Check and close are not atomic.')}\n\n`);
     while (true) {
       const decision = parseArchiveDecision(await askRaw(`${style.boldGreen('Archive and close?')} ${style.dim('[Y/n/e to edit dirs]')} `));
@@ -303,7 +311,7 @@ async function runPopup({ mode, api, store, context, ui }) {
     if (choice.action !== 'restore') throw new Error('Invalid selection');
     const result = await restoreArchive({ api, store, id: selected.id });
     (ui.success || ui.print)(`Created tab ${result.tab_id} in workspace ${result.workspace_id}.`);
-    (ui.warn || ui.print)('Verify Copilot resume manually; archive kept.');
+    (ui.warn || ui.print)('Verify the agents resumed; archive kept.');
     if (result.initial_tab_id) ui.print(`Initial tab kept: ${result.initial_tab_id}.`);
     return;
   }

@@ -92,17 +92,115 @@ test('shell panes flag process loss in archive confirmation and respect cancella
   assert.equal(f.closed(), 0); assert.deepEqual(await f.store.list(), []);
 }));
 
-test('rejects unsupported agents and missing or mismatched sessions', () => fixture(async f => {
+test('an agent the plugin does not support blocks archiving', () => fixture(async f => {
+  const codexSession = { agent: 'codex', source: 'herdr:codex', kind: 'id', value: f.pane.agent_session.value };
+  for (const session of [codexSession, null]) {
+    f.pane.agent = 'codex'; f.pane.agent_session = session;
+    await assert.rejects(archive(f.options), /Unsupported or mismatched agent/);
+  }
+  assert.equal(f.closed(), 0); assert.deepEqual(await f.store.list(), []);
+}));
+
+test('missing or mismatched sessions block archiving', () => fixture(async f => {
   for (const [agent, session] of [
-    ['claude', null], ['copilot', null], ['copilot', { ...f.pane.agent_session, agent: 'claude' }],
+    ['copilot', null], ['copilot', { ...f.pane.agent_session, agent: 'claude' }],
     ['copilot', { ...f.pane.agent_session, source: 'other' }],
     ['copilot', { ...f.pane.agent_session, kind: 'path' }],
     ['copilot', { ...f.pane.agent_session, value: '' }]
   ]) {
     f.pane.agent = agent; f.pane.agent_session = session;
-    await assert.rejects(archive(f.options));
+    await assert.rejects(archive(f.options), /Missing or invalid Copilot CLI session/);
   }
-  assert.equal(f.closed(), 0);
+  assert.equal(f.closed(), 0); assert.deepEqual(await f.store.list(), []);
+}));
+
+const claudeSession = value => ({ agent: 'claude', source: 'herdr:claude', kind: 'id', value });
+const claudePane = f => { f.pane.agent = 'claude'; f.pane.agent_session = claudeSession(randomUUID()); };
+
+test('archives a Claude Code pane with the session Herdr reports', () => fixture(async f => {
+  claudePane(f);
+  const result = await archive(f.options);
+  const record = await f.store.read(result.id);
+  assert.equal(record.panes[0].agent, 'claude');
+  assert.equal(record.panes[0].session_id, f.pane.agent_session.value);
+  assert.equal(record.version, 1);
+  assert.equal(f.closed(), 1);
+}));
+
+test('recovers a Claude Code session from the exported resume command when Herdr reports none', () => fixture(async f => {
+  const resumed = randomUUID();
+  claudePane(f); delete f.pane.agent_session;
+  f.data.layout.root.command = ['claude.exe', '--resume', resumed];
+  const saved = await f.store.read((await archive(f.options)).id);
+  assert.equal(saved.panes[0].agent, 'claude');
+  assert.equal(saved.panes[0].session_id, resumed);
+  assert.equal(f.calls.some(c => c.method === 'pane.process_info'), false);
+}));
+
+test('recovers a Claude Code session from pane.process_info when Herdr reports none', () => fixture(async f => {
+  const resumed = randomUUID();
+  claudePane(f); delete f.pane.agent_session;
+  const original = f.api.call;
+  f.api.call = async (method, params) => {
+    if (method === 'pane.process_info') {
+      return { type: 'pane_process_info', process_info: { pane_id: params.pane_id,
+        foreground_processes: [{ pid: 100, name: 'claude.exe', argv: ['C:\\Users\\me\\.local\\bin\\claude.exe', '-r', resumed] }] } };
+    }
+    return original(method, params);
+  };
+  const saved = await f.store.read((await archive(f.options)).id);
+  assert.equal(saved.panes[0].session_id, resumed);
+}));
+
+test('does not take a Copilot resume command for a Claude pane session', () => fixture(async f => {
+  claudePane(f); delete f.pane.agent_session;
+  f.data.layout.root.command = ['copilot.exe', `--resume=${randomUUID()}`];
+  await assert.rejects(archive(f.options), /Missing or invalid Claude Code session/);
+  assert.equal(f.closed(), 0); assert.deepEqual(await f.store.list(), []);
+}));
+
+test('a Claude Code pane without a valid session blocks archiving', () => fixture(async f => {
+  const valid = randomUUID();
+  for (const session of [null, { ...claudeSession(valid), agent: 'copilot' },
+    { ...claudeSession(valid), source: 'herdr:copilot' }, { ...claudeSession(valid), kind: 'path' },
+    claudeSession(''), claudeSession('not-a-uuid')]) {
+    f.pane.agent = 'claude'; f.pane.agent_session = session;
+    await assert.rejects(archive(f.options), /Missing or invalid Claude Code session/);
+  }
+  assert.equal(f.closed(), 0); assert.deepEqual(await f.store.list(), []);
+}));
+
+test('archives a tab mixing Copilot CLI, Claude Code and a plain shell', () => fixture(async f => {
+  const copilotId = f.pane.agent_session.value, claudeId = randomUUID();
+  const claude = { ...structuredClone(f.pane), pane_id: 'w1:p2', terminal_id: 'terminal2', agent: 'claude',
+    agent_session: claudeSession(claudeId) };
+  const shell = { ...structuredClone(f.pane), pane_id: 'w1:p3', terminal_id: 'terminal3', agent: null,
+    agent_session: null, agent_status: 'unknown' };
+  f.data.panes.push(claude, shell); f.data.tab.pane_count = 3;
+  f.data.layout.root = { type: 'split', direction: 'right', ratio: 0.5, first: f.data.layout.root,
+    second: { type: 'split', direction: 'down', ratio: 0.5,
+      first: { type: 'pane', pane_id: 'w1:p2' }, second: { type: 'pane', pane_id: 'w1:p3' } } };
+  let reviewed;
+  f.options.confirmArchive = async info => {
+    reviewed = info;
+    return { confirmed: true, cwds: Object.fromEntries(info.panes.map(p => [p.pane_id, p.cwd])) };
+  };
+  const record = await f.store.read((await archive(f.options)).id);
+  assert.equal(reviewed.hasShell, true);
+  assert.deepEqual(record.panes.map(p => [p.pane_id, p.agent, p.session_id]),
+    [['w1:p1', 'copilot', copilotId], ['w1:p2', 'claude', claudeId], ['w1:p3', null, null]]);
+  assert.equal(f.closed(), 1);
+}));
+
+test('the same session id under Copilot CLI and Claude Code is two different sessions', () => fixture(async f => {
+  const shared = f.pane.agent_session.value;
+  const claude = { ...structuredClone(f.pane), pane_id: 'w1:p2', terminal_id: 'terminal2', agent: 'claude',
+    agent_session: claudeSession(shared) };
+  f.data.panes.push(claude); f.data.tab.pane_count = 2;
+  f.data.layout.root = { type: 'split', direction: 'right', ratio: 0.5, first: f.data.layout.root,
+    second: { type: 'pane', pane_id: 'w1:p2' } };
+  const record = await f.store.read((await archive(f.options)).id);
+  assert.deepEqual(record.panes.map(p => [p.agent, p.session_id]), [['copilot', shared], ['claude', shared]]);
 }));
 
 test('requires confirmation of active agent and last-workspace warning', () => fixture(async f => {
