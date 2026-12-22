@@ -9,6 +9,41 @@ const { AGENTS } = require('./agents');
 function sanitize(value) {
   return String(value ?? '').replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, ' ');
 }
+const graphemes = new Intl.Segmenter();
+// Terminal cells taken by one grapheme: CJK, fullwidth forms and emoji take two.
+function cellWidth(grapheme) {
+  return /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6\ufe0f\u{20000}-\u{3fffd}]|\p{Emoji_Presentation}/u.test(grapheme) ? 2 : 1;
+}
+// Cuts text to a number of terminal cells, so that a line never wraps onto a second row.
+function truncate(text, width) {
+  let used = 0, kept = '', full = '';
+  for (const { segment } of graphemes.segment(text)) {
+    used += cellWidth(segment);
+    full += segment;
+    if (used <= width - 1) kept = full;
+    if (used > width) return width > 0 ? kept + '…' : '';
+  }
+  return full;
+}
+// Splits text into lines of at most `width` cells, at spaces where possible. Past `maxLines` the last line is cut.
+function wrap(text, width, maxLines) {
+  const lines = [];
+  let rest = text;
+  while (lines.length < maxLines - 1) {
+    let used = 0, end = 0;
+    for (const { segment } of graphemes.segment(rest)) {
+      used += cellWidth(segment);
+      if (used > width) break;
+      end += segment.length;
+    }
+    if (end >= rest.length || !end) break;
+    const space = rest.lastIndexOf(' ', end);
+    if (space > 0 && rest.slice(0, space).trim()) end = space;
+    lines.push(rest.slice(0, end).trimEnd());
+    rest = rest.slice(end).trimStart();
+  }
+  return [...lines, truncate(rest, width)];
+}
 function useColor() {
   return !process.env.NO_COLOR;
 }
@@ -209,29 +244,40 @@ function terminalUI() {
       return new Promise((resolve, reject) => {
         let index = 0;
         function draw() {
-          const maxRows = Math.max(3, (output.rows || 24) - 6);
+          // Four header lines, two "..." markers and the row the cursor ends on.
+          const maxRows = Math.max(1, (output.rows || 24) - 7);
+          const width = (output.columns || 80) - 1;
+          const parts = item => ({
+            dateText: item.date ? `[${sanitize(item.date)}]  ` : '',
+            shortId: sanitize(String(item.id).slice(0, 8))
+          });
+          // The selected archive shows its whole label, on as many rows as it needs; the others take one row each.
+          const current = parts(items[index]);
+          const idText = `  (${current.shortId})`;
+          const selected = wrap(current.dateText + sanitize(items[index].label), width - 4 - idText.length, maxRows);
+          const count = maxRows - selected.length + 1;
           let start = 0;
-          if (items.length > maxRows) {
-            start = Math.max(0, Math.min(index - Math.floor(maxRows / 2), items.length - maxRows));
+          if (items.length > count) {
+            start = Math.max(0, Math.min(index - Math.floor(count / 2), items.length - count));
           }
-          const end = Math.min(items.length, start + maxRows);
+          const end = Math.min(items.length, start + count);
           const lines = [
             `${style.boldCyan('Restore archive')}  ${style.dim(`(${items.length} saved)`)}`,
-            style.dim('Restores into this workspace; other Herdr servers not checked.'),
-            style.dim('Up/Down: select | Enter: restore | d: delete | q/Esc: cancel'),
+            style.dim(truncate('Restores into this workspace; other Herdr servers not checked.', width)),
+            style.dim(truncate('Up/Down: select | Enter: restore | d: delete | q/Esc: cancel', width)),
             ''
           ];
           if (start > 0) lines.push(style.dim('  ...'));
           for (let i = start; i < end; i++) {
             const item = items[i];
-            const dateText = item.date ? `[${sanitize(item.date)}]  ` : '';
-            const labelText = sanitize(item.label);
-            const shortId = sanitize(String(item.id).slice(0, 8));
             if (i === index) {
-              lines.push(style.inverse(`> ${dateText}${labelText}  (${shortId})`));
-            } else {
-              lines.push(`  ${dateText ? style.dim(dateText) : ''}${labelText}  ${style.dim(`(${shortId})`)}`);
+              selected.forEach((line, n) => lines.push(style.inverse(
+                `${n ? '    ' : '> '}${line}${n === selected.length - 1 ? idText : ''}`)));
+              continue;
             }
+            const { dateText, shortId } = parts(item);
+            const labelText = truncate(sanitize(item.label), width - dateText.length - shortId.length - 6);
+            lines.push(`  ${dateText ? style.dim(dateText) : ''}${labelText}  ${style.dim(`(${shortId})`)}`);
           }
           if (end < items.length) lines.push(style.dim('  ...'));
           writeRaw('\x1b[2J\x1b[H' + lines.join('\n') + '\n');

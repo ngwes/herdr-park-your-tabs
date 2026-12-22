@@ -94,7 +94,7 @@ a workspace.
 
 **Restore archive** lists archives newest first, with the date each was closed and its description:
 
-- Up and Down choose an archive, and `Enter` restores it;
+- Up and Down choose an archive, and `Enter` restores it; long descriptions are cut to one line, except the selected one;
 - `d` deletes the selected archive for good, after you confirm with `y` (`[y/N]`);
 - `Esc` or `q` cancels.
 
