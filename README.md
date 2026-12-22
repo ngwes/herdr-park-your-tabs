@@ -90,6 +90,8 @@ pre-fills the previous description; `n` creates a new archive instead. Then it a
 It warns before archiving an agent that is working, blocked or in an unknown state, and before closing the last tab of
 a workspace.
 
+![Archive tab popup: three panes with their agents and directories, the warnings, and the prompts to confirm and describe the archive](docs/images/archive.png)
+
 ### Restoring a tab
 
 **Restore archive** lists archives newest first, with the date each was closed and its description:
@@ -97,6 +99,8 @@ a workspace.
 - Up and Down choose an archive, and `Enter` restores it; long descriptions are cut to one line, except the selected one;
 - `d` deletes the selected archive for good, after you confirm with `y` (`[y/N]`);
 - `Esc` or `q` cancels.
+
+![Restore archive popup: saved tabs with date and description, the selected one showing its whole description](docs/images/restore.png)
 
 The tab is restored into the workspace you open the list from, whichever workspace it was archived from; the plugin
 never creates a workspace. If that workspace closes before the restore, nothing is restored. Archives are kept until
