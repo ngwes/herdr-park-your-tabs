@@ -1,3 +1,9 @@
+## [1.2.1](https://github.com/ngwes/herdr-park-your-tabs/compare/v1.2.0...v1.2.1) (2026-12-22)
+
+### Bug Fixes
+
+* keep the selected archive on screen in a long restore list ([90eda83](https://github.com/ngwes/herdr-park-your-tabs/commit/90eda83996bdb7f2dd31b62a2ff66716481eb3355587101997b6b0a9ebbb3353))
+
 # [1.2.0](https://github.com/ngwes/herdr-park-your-tabs/compare/v1.1.1...v1.2.0) (2026-12-10)
 
 
