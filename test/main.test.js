@@ -382,3 +382,51 @@ test('archive review names the supported agents in the process-loss warning', ()
   assert.match(rendered, /! Processes will be stopped; only Copilot CLI and Claude Code sessions are restored, and Windows may not detect all of them\./);
   assert.doesNotMatch(rendered, /non-Copilot/);
 });
+
+test('restore picker keeps the selection and header on screen when a long list has labels wider than the popup, and shows the selected label in full', () => {
+  const mainPath = path.resolve(__dirname, '../src/main.js');
+  const script = `
+    const assert = require('node:assert/strict');
+    const frames = [];
+    process.stdin.isTTY = true;
+    process.stdout.isTTY = true;
+    process.stdin.setRawMode = () => {};
+    process.stdout.write = chunk => { frames.push(String(chunk)); return true; };
+    const { terminalUI } = require(${JSON.stringify(mainPath)});
+    const cells = line => [...line].reduce((sum, char) => sum + (/[\\u4e00-\\u9fff]|\\p{Emoji_Presentation}/u.test(char) ? 2 : 1), 0);
+    (async () => {
+      const ui = terminalUI();
+      for (const [rows, columns] of [[20, 60], [9, 40], [30, 120]]) {
+        process.stdout.rows = rows;
+        process.stdout.columns = columns;
+        for (const text of ['short', 'x'.repeat(200), '\\u4e2d'.repeat(100), '\\u{1f680}'.repeat(100), 'some words '.repeat(12).trim(), 'y'.repeat(5000)]) {
+          const items = Array.from({ length: 40 }, (_, i) => ({ id: 'id-' + i, label: 'tab' + i + ' ' + text, date: '2026-12-09 15:41' }));
+          const pending = ui.pick(items);
+          for (let i = 0; i < 40; i++) {
+            const lines = frames.at(-1).replace(/\\x1b\\[[0-9;]*[A-Za-z]/g, '').split('\\n');
+            assert.ok(lines.length <= rows, lines.length + ' lines in ' + rows + ' rows');
+            for (const line of lines) assert.ok(cells(line) <= columns, 'line wraps: ' + line);
+            assert.match(lines[0], /^Restore archive/);
+            const selected = lines.filter(line => line.startsWith('> '));
+            assert.equal(selected.length, 1);
+            assert.ok((selected[0] + ' ').includes('tab' + i + ' '), selected[0]);
+            const from = lines.indexOf(selected[0]);
+            const to = lines.findIndex((line, n) => n >= from && line.endsWith('(id-' + i + ')'));
+            assert.ok(to >= from, 'selected id missing');
+            const block = lines.slice(from, to + 1).join('').replace(/\\s/g, '');
+            // Only a label taller than the whole popup may still be cut.
+            if (text.length < 5000 && rows > 9) assert.ok(block.includes(('tab' + i + text).replace(/\\s/g, '')), block);
+            for (const line of lines.slice(4, from)) assert.match(line, /^  (\\.\\.\\.|\\[.*\\(id-\\d+\\))$/);
+            for (const line of lines.slice(to + 1, -1)) assert.match(line, /^  (\\.\\.\\.|\\[.*\\(id-\\d+\\))$/);
+            process.stdin.emit('keypress', undefined, { name: 'down' });
+          }
+          process.stdin.emit('keypress', 'q', { name: 'q' });
+          await pending;
+        }
+      }
+    })().catch(e => { console.error(e); process.exit(1); });
+  `;
+  const child = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 5000, env: { ...process.env, NO_COLOR: '' } });
+  assert.ifError(child.error);
+  assert.equal(child.status, 0, child.stderr);
+});
